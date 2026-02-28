@@ -1,0 +1,419 @@
+using Microsoft.EntityFrameworkCore;
+using Pract12.classes;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+
+namespace Pract12.data
+{
+    public class AppDbContext : DbContext
+    {
+        public DbSet<User> Users { get; set; }
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            optionsBuilder.UseSqlServer("Server=sql.ects;Database=Ratovskij12;User Id=student_10;Password=student_10;TrustServerCertificate=True;");
+        }
+    }
+}
+using Microsoft.EntityFrameworkCore.Migrations;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Documents;
+
+namespace Pract12.data
+{
+    internal class InitialDb : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.CreateTable(
+                name: "Students", columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false).Annotation("SqlServer:Identity", "1,1"),
+                    FirstName = table.Column<string>(type: "nvvchar(max)", nullable: false),
+                    MiddleName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    LastName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Birthday = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Students", x => x.Id);
+                });
+        }
+
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropTable(name: "Students");
+        }
+    }
+}
+using Pract12.classes;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
+using System.Windows.Shapes;
+using System.Data;
+using Pract12.Service;
+
+namespace Pract12.Pages
+{
+    /// <summary>
+    /// Логика взаимодействия для MainPage.xaml
+    /// </summary>
+    public partial class MainPage : Page
+    {
+        public UserService service { get; set; } = new();
+        public User? user { get; set; } = null;
+        public MainPage()
+        {
+            InitializeComponent();
+            DataContext = this;
+        } 
+
+        private void go_form(object sender, RoutedEventArgs e)
+        {
+            NavigationService.Navigate(new StudentFormPage());
+        }
+
+        public void Edit(object sender, RoutedEventArgs e)
+        {
+            if (user == null)
+            {
+                MessageBox.Show("Выберите элемент из списка!");
+                return;
+            }
+            NavigationService.Navigate(new StudentFormPage(user));
+        }
+
+        private void remove(object sender, RoutedEventArgs e)
+        {
+            if (user == null)
+            {
+                MessageBox.Show("Выберите запись!");
+                return;
+            }
+            if (MessageBox.Show("Вы действительно хотите удалить запись?", "Удалить?",
+            MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            {
+                service.Remove(user);
+            }
+        }
+
+        private void ListView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (user == null)
+            {
+                MessageBox.Show("Выберите элемент из списка!");
+                return;
+            }
+            NavigationService.Navigate(new StudentFormPage(user));
+        }
+    }
+}
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
+using System.Windows.Shapes;
+using Pract12.classes;
+using Pract12.Service;
+
+namespace Pract12.Pages
+{
+    /// <summary>
+    /// Логика взаимодействия для StudentFormPage.xaml
+    /// </summary>
+    public partial class StudentFormPage : Page
+    {
+        private UserService _service = new();
+        public User _user = new();
+        bool isEdit = false;
+        public StudentFormPage(User? _editStudent = null)
+        {
+            InitializeComponent();
+            if (_editStudent != null)
+            {
+                _user = _editStudent;
+                isEdit = true;
+            }
+            DataContext = _user;
+        }
+        private void save(object sender, RoutedEventArgs e)
+        {
+            if (isEdit)
+                _service.Commit();
+            else
+                _service.Add(_user);
+            NavigationService.GoBack();
+        }
+        private void back(object sender, RoutedEventArgs e)
+        {
+            NavigationService.GoBack();
+        }
+    }
+}
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+using Pract12.data;
+
+namespace Pract12.Service
+{
+    public class BaseDbService
+    {
+        private BaseDbService()
+        {
+            context = new AppDbContext();
+        }
+
+        private static BaseDbService? instance;
+
+        public static BaseDbService Instance
+        {
+            get
+            {
+                if (instance == null)
+                    instance = new BaseDbService();
+                return instance;
+            }
+        }
+
+        private AppDbContext context;
+        public AppDbContext Context => context;
+    }
+}
+using Pract12.classes;
+using Pract12.data;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace Pract12.Service
+{
+    public class UserService
+    {
+        private readonly AppDbContext _db = BaseDbService.Instance.Context;
+        public ObservableCollection<User> Users { get; set; } = new();
+
+        public UserService()
+        {
+            GetAll();
+        }
+
+        public void Add(User user)
+        {
+            var _user = new User
+            {
+                Login = user.Login,
+                Name = user.Name,
+                Email = user.Email,
+                Password = user.Password,
+                CreatedAt = DateTime.Now,
+            };
+            _db.Add(_user);
+            Commit();
+            Users.Add(_user);
+        }
+
+        public void Update(User user)
+        {
+            Commit();
+        }
+
+        public void Remove(User user)
+        {
+            _db.Users.Remove(user);
+            if (Commit() > 0)
+            {
+                Users.Remove(user);
+            }
+        }
+
+        public int Commit() => _db.SaveChanges();
+
+        public void GetAll()
+        {
+            var users = _db.Users.ToList();
+            Users.Clear();
+            foreach (var user in users)
+            {
+                Users.Add(user);
+            }
+        }
+        public bool IsLoginUnique(string login)
+        {
+            return !_db.Users.Any(u => u.Login.ToLower() == login.ToLower());
+        }
+
+        public bool IsEmailUnique(string email)
+        {
+            return !_db.Users.Any(u => u.Email.ToLower() == email.ToLower());
+        }
+
+        public bool ValidatePassword(string password)
+        {
+            return password.Length >= 8 &&
+                   password.Any(char.IsDigit) &&
+                   password.Any(char.IsUpper) &&
+                   password.Any(char.IsLower);
+        }
+    }
+}
+using Pract12.Service;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+
+namespace Pract12.ValidationRules
+{
+    public class Email : ValidationRule
+    {
+        public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+        {
+            var email = (value ?? "").ToString().Trim();
+            if (string.IsNullOrEmpty(email))
+                return new ValidationResult(false, "Email обязателен");
+
+            if (!email.Contains("@"))
+                return new ValidationResult(false, "Некорректный email (должен содержать @)");
+
+            var context = BaseDbService.Instance.Context;
+            var existing = context.Users.Any(u => u.Email.ToLower() == email.ToLower());
+            if (existing)
+                return new ValidationResult(false, "Email уже используется");
+
+            return ValidationResult.ValidResult;
+        }
+    }
+}
+using Pract12.Service;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+
+namespace Pract12.ValidationRules
+{
+    public class Login : ValidationRule
+    {
+        public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+        {
+            var login = (value ?? "").ToString().Trim();
+            if (string.IsNullOrEmpty(login))
+                return new ValidationResult(false, "Логин обязателен");
+
+            if (login.Length < 5)
+                return new ValidationResult(false, "Логин должен быть ≥5 символов");
+
+            var context = BaseDbService.Instance.Context;
+            var existing = context.Users.Any(u => u.Login.ToLower() == login.ToLower());
+            if (existing)
+                return new ValidationResult(false, "Логин уже занят");
+
+            return ValidationResult.ValidResult;
+        }
+    }
+}
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+
+namespace Pract12.ValidationRules
+{
+    public class Name : ValidationRule
+    {
+        public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+        {
+            var name = (value ?? "").ToString().Trim();
+            if (name == string.Empty)
+            {
+                return new ValidationResult(false, "Это поле ввода является обязательным");
+            }
+            foreach (char c in name)
+            {
+                if (!char.IsLetter(c))
+                    return new ValidationResult(false, "Имя должно содержать только буквы");
+            }
+            return ValidationResult.ValidResult;
+        }
+    }
+}
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+
+namespace Pract12.ValidationRules
+{
+    public class Password : ValidationRule
+    {
+        public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+        {
+            var password = (value ?? "").ToString().Trim();
+            if (string.IsNullOrEmpty(password))
+                return new ValidationResult(false, "Пароль обязателен");
+
+            if (password.Length < 8)
+                return new ValidationResult(false, "Пароль должен быть ≥8 символов");
+
+            if (!password.Any(char.IsLower))
+                return new ValidationResult(false, "Должна быть хотя бы одна строчная буква");
+
+            if (!password.Any(char.IsUpper))
+                return new ValidationResult(false, "Должна быть хотя бы одна заглавная буква");
+
+            if (!password.Any(char.IsDigit))
+                return new ValidationResult(false, "Должна быть хотя бы одна цифра");
+
+            if (!password.Any(c => !char.IsLetterOrDigit(c)))
+                return new ValidationResult(false, "Должен быть хотя бы один спецсимвол");
+
+            return ValidationResult.ValidResult;
+        }
+    }
+}
